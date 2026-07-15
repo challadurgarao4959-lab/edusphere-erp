@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: edusphere-db
+    environment:
+      POSTGRES_DB: edusphere
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+    ports:
+      - "5433:5432" # Mapped to 5433 on host to avoid conflict
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d edusphere"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: edusphere-redis
+    ports:
+      - "6380:6379" # Mapped to 6380 on host to avoid conflict
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: edusphere-backend
+    ports:
+      - "8083:8080" # Mapped to 8083 on host to avoid conflict
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=edusphere
+      - DB_USER=postgres
+      - DB_PASS=postgrespassword
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: edusphere-frontend
+    ports:
+      - "8082:80" # Mapped to 8082 on host to avoid conflict
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  redis_data:

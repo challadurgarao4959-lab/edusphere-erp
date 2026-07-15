@@ -1,0 +1,27 @@
+{
+  "services": [
+    {
+      "type": "web",
+      "name": "edusphere-backend",
+      "env": "docker",
+      "branch": "main",
+      "plan": "free",
+      "dockerfilePath": "backend/Dockerfile",
+      "envVars": [
+        { "key": "SPRING_DATASOURCE_URL", "value": "" },
+        { "key": "SPRING_DATASOURCE_USERNAME", "value": "" },
+        { "key": "SPRING_DATASOURCE_PASSWORD", "value": "" }
+      ]
+    },
+    {
+      "type": "static_site",
+      "name": "edusphere-frontend",
+      "env": "static",
+      "branch": "main",
+      "plan": "free",
+      "buildCommand": "cd frontend && npm ci && npm run build",
+      "publishPath": "frontend/dist",
+      "envVars": []
+    }
+  ]
+}

@@ -1,0 +1,335 @@
+-- ==========================================
+-- EDUSPHERE ERP - DATABASE SCHEMA (POSTGRESQL)
+-- ==========================================
+
+-- 1. SECURITY & ROLE-BASED ACCESS CONTROL (RBAC)
+
+CREATE TABLE IF NOT EXISTS roles (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(50) UNIQUE NOT NULL,
+    description VARCHAR(255),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS permissions (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    description VARCHAR(255),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+    role_id BIGINT REFERENCES roles(id) ON DELETE CASCADE,
+    permission_id BIGINT REFERENCES permissions(id) ON DELETE CASCADE,
+    PRIMARY KEY (role_id, permission_id)
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id BIGSERIAL PRIMARY KEY,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    first_name VARCHAR(50) NOT NULL,
+    last_name VARCHAR(50) NOT NULL,
+    phone VARCHAR(20),
+    avatar_url VARCHAR(255),
+    role_id BIGINT REFERENCES roles(id) ON DELETE RESTRICT,
+    is_active BOOLEAN DEFAULT TRUE,
+    email_verified BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token VARCHAR(255) UNIQUE NOT NULL,
+    expiry_date TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    action VARCHAR(100) NOT NULL,
+    ip_address VARCHAR(45),
+    details TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. ACADEMIC STRUCTURE
+
+CREATE TABLE IF NOT EXISTS departments (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    code VARCHAR(20) UNIQUE NOT NULL,
+    description TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS courses (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    code VARCHAR(20) UNIQUE NOT NULL,
+    department_id BIGINT REFERENCES departments(id) ON DELETE CASCADE,
+    duration_semesters INT NOT NULL DEFAULT 8,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS branches (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    code VARCHAR(20) UNIQUE NOT NULL,
+    course_id BIGINT REFERENCES courses(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 3. PROFILES (STUDENTS, PARENTS, FACULTY)
+
+CREATE TABLE IF NOT EXISTS parents (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    occupation VARCHAR(100),
+    relationship VARCHAR(50) NOT NULL, -- e.g., FATHER, MOTHER, GUARDIAN
+    alternate_phone VARCHAR(20),
+    address TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS students (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    roll_number VARCHAR(50) UNIQUE NOT NULL,
+    admission_number VARCHAR(50) UNIQUE NOT NULL,
+    branch_id BIGINT REFERENCES branches(id) ON DELETE RESTRICT,
+    semester INT NOT NULL DEFAULT 1,
+    section VARCHAR(10) NOT NULL DEFAULT 'A',
+    date_of_birth DATE NOT NULL,
+    parent_id BIGINT REFERENCES parents(id) ON DELETE SET NULL,
+    admission_date DATE DEFAULT CURRENT_DATE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS faculty (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    employee_id VARCHAR(50) UNIQUE NOT NULL,
+    department_id BIGINT REFERENCES departments(id) ON DELETE RESTRICT,
+    designation VARCHAR(100) NOT NULL,
+    qualification VARCHAR(255) NOT NULL,
+    joining_date DATE DEFAULT CURRENT_DATE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS subjects (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    code VARCHAR(20) UNIQUE NOT NULL,
+    credits INT NOT NULL DEFAULT 3,
+    department_id BIGINT REFERENCES departments(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 4. ACADEMICS & TRANSACTIONAL DATA
+
+CREATE TABLE IF NOT EXISTS timetables (
+    id BIGSERIAL PRIMARY KEY,
+    branch_id BIGINT REFERENCES branches(id) ON DELETE CASCADE,
+    semester INT NOT NULL,
+    section VARCHAR(10) NOT NULL,
+    day_of_week VARCHAR(15) NOT NULL, -- e.g. MONDAY, TUESDAY
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    subject_id BIGINT REFERENCES subjects(id) ON DELETE CASCADE,
+    faculty_id BIGINT REFERENCES faculty(id) ON DELETE RESTRICT,
+    room_number VARCHAR(20) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_timetable_time CHECK (start_time < end_time)
+);
+
+CREATE TABLE IF NOT EXISTS attendance (
+    id BIGSERIAL PRIMARY KEY,
+    student_id BIGINT REFERENCES students(id) ON DELETE CASCADE,
+    subject_id BIGINT REFERENCES subjects(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    status VARCHAR(15) NOT NULL, -- PRESENT, ABSENT, LATE, EXCUSED
+    period INT NOT NULL, -- e.g. 1, 2, 3, 4
+    faculty_id BIGINT REFERENCES faculty(id) ON DELETE SET NULL,
+    remarks VARCHAR(255),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT unique_student_attendance UNIQUE (student_id, subject_id, date, period)
+);
+
+CREATE TABLE IF NOT EXISTS exams (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL, -- e.g. Mid-Term 1, End-Sem
+    type VARCHAR(30) NOT NULL, -- INTERNAL, EXTERNAL, PRACTICAL
+    subject_id BIGINT REFERENCES subjects(id) ON DELETE CASCADE,
+    exam_date TIMESTAMP WITH TIME ZONE NOT NULL,
+    max_marks INT NOT NULL,
+    passing_marks INT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS marks (
+    id BIGSERIAL PRIMARY KEY,
+    exam_id BIGINT REFERENCES exams(id) ON DELETE CASCADE,
+    student_id BIGINT REFERENCES students(id) ON DELETE CASCADE,
+    marks_obtained DECIMAL(5, 2) NOT NULL,
+    grade VARCHAR(5),
+    remarks VARCHAR(255),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT unique_student_exam_marks UNIQUE (exam_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS assignments (
+    id BIGSERIAL PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    due_date TIMESTAMP WITH TIME ZONE NOT NULL,
+    subject_id BIGINT REFERENCES subjects(id) ON DELETE CASCADE,
+    faculty_id BIGINT REFERENCES faculty(id) ON DELETE RESTRICT,
+    file_url VARCHAR(255),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS submissions (
+    id BIGSERIAL PRIMARY KEY,
+    assignment_id BIGINT REFERENCES assignments(id) ON DELETE CASCADE,
+    student_id BIGINT REFERENCES students(id) ON DELETE CASCADE,
+    file_url VARCHAR(255) NOT NULL,
+    submitted_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    marks_obtained DECIMAL(5, 2),
+    feedback TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT unique_student_assignment_sub UNIQUE (assignment_id, student_id)
+);
+
+-- 5. CAMPUS SERVICES (LIBRARY, HOSTEL, TRANSPORT)
+
+CREATE TABLE IF NOT EXISTS books (
+    id BIGSERIAL PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    author VARCHAR(255) NOT NULL,
+    isbn VARCHAR(50) UNIQUE NOT NULL,
+    category VARCHAR(100),
+    total_copies INT NOT NULL DEFAULT 1,
+    available_copies INT NOT NULL DEFAULT 1,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS book_issues (
+    id BIGSERIAL PRIMARY KEY,
+    book_id BIGINT REFERENCES books(id) ON DELETE CASCADE,
+    user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    issue_date DATE DEFAULT CURRENT_DATE,
+    due_date DATE NOT NULL,
+    return_date DATE,
+    fine_amount DECIMAL(7, 2) DEFAULT 0.0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS hostels (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    type VARCHAR(20) NOT NULL, -- BOYS, GIRLS
+    total_rooms INT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS rooms (
+    id BIGSERIAL PRIMARY KEY,
+    hostel_id BIGINT REFERENCES hostels(id) ON DELETE CASCADE,
+    room_number VARCHAR(20) NOT NULL,
+    capacity INT NOT NULL DEFAULT 4,
+    occupied INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT unique_hostel_room UNIQUE (hostel_id, room_number)
+);
+
+CREATE TABLE IF NOT EXISTS hostel_allocations (
+    id BIGSERIAL PRIMARY KEY,
+    room_id BIGINT REFERENCES rooms(id) ON DELETE CASCADE,
+    student_id BIGINT UNIQUE REFERENCES students(id) ON DELETE CASCADE,
+    allocated_date DATE DEFAULT CURRENT_DATE,
+    vacated_date DATE,
+    status VARCHAR(20) DEFAULT 'ALLOCATED', -- ALLOCATED, VACATED
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS bus_routes (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    start_point VARCHAR(255) NOT NULL,
+    end_point VARCHAR(255) NOT NULL,
+    driver_name VARCHAR(100),
+    driver_phone VARCHAR(20),
+    fee DECIMAL(10, 2) NOT NULL DEFAULT 0.0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS route_allocations (
+    id BIGSERIAL PRIMARY KEY,
+    route_id BIGINT REFERENCES bus_routes(id) ON DELETE CASCADE,
+    student_id BIGINT UNIQUE REFERENCES students(id) ON DELETE CASCADE,
+    pickup_point VARCHAR(255) NOT NULL,
+    allocated_date DATE DEFAULT CURRENT_DATE,
+    status VARCHAR(20) DEFAULT 'ACTIVE', -- ACTIVE, CANCELLED
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 6. FINANCE (FEES, PAYMENTS)
+
+CREATE TABLE IF NOT EXISTS fee_categories (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL, -- e.g., Academic Tuition, Hostel Fee, Transport Fee
+    description VARCHAR(255)
+);
+
+CREATE TABLE IF NOT EXISTS fees (
+    id BIGSERIAL PRIMARY KEY,
+    student_id BIGINT REFERENCES students(id) ON DELETE CASCADE,
+    fee_category_id BIGINT REFERENCES fee_categories(id) ON DELETE RESTRICT,
+    amount DECIMAL(10, 2) NOT NULL,
+    due_date DATE NOT NULL,
+    paid_amount DECIMAL(10, 2) DEFAULT 0.0,
+    status VARCHAR(20) DEFAULT 'UNPAID', -- UNPAID, PARTIAL, PAID
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+    id BIGSERIAL PRIMARY KEY,
+    fee_id BIGINT REFERENCES fees(id) ON DELETE CASCADE,
+    amount DECIMAL(10, 2) NOT NULL,
+    payment_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    transaction_id VARCHAR(100) UNIQUE NOT NULL,
+    payment_method VARCHAR(50) NOT NULL, -- CARD, UPI, NET_BANKING, CASH
+    status VARCHAR(20) DEFAULT 'SUCCESS', -- SUCCESS, FAILED, PENDING
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 7. NOTIFICATIONS & ALERTS
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id BIGSERIAL PRIMARY KEY,
+    sender_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    recipient_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(150) NOT NULL,
+    message TEXT NOT NULL,
+    type VARCHAR(30) NOT NULL, -- EMAIL, SMS, IN_APP, PUSH
+    is_read BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- INDEXES FOR QUERY OPTIMIZATION
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_students_roll ON students(roll_number);
+CREATE INDEX IF NOT EXISTS idx_faculty_emp ON faculty(employee_id);
+CREATE INDEX IF NOT EXISTS idx_attendance_student_date ON attendance(student_id, date);
+CREATE INDEX IF NOT EXISTS idx_marks_student ON marks(student_id);
+CREATE INDEX IF NOT EXISTS idx_fees_student ON fees(student_id);
+CREATE INDEX IF NOT EXISTS idx_book_issues_user ON book_issues(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id);
+CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_logs(user_id);
