@@ -121,8 +121,11 @@ export const Login: React.FC = () => {
               </Button>
             </form>
 
-            <div className="mt-6 text-center">
+            <div className="mt-6 text-center space-y-2">
               <a href="#" className="text-xs text-indigo-400 hover:underline">Forgot password?</a>
+              <div className="text-xs text-slate-400">
+                Don’t have an account? <a href="/signup" className="text-indigo-400 hover:underline">Sign up</a>
+              </div>
             </div>
           </CardContent>
         </Card>
