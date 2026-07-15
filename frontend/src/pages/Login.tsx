@@ -98,7 +98,7 @@ export const Login: React.FC = () => {
                   }}
                   sx={{
                     '& .MuiOutlinedInput-root': {
-                      color: 'white',
+                      '& .MuiInputBase-input': { color: 'black' },
                       '& fieldset': { borderColor: 'rgba(255,255,255,0.1)' },
                       '&:hover fieldset': { borderColor: 'rgba(255,255,255,0.2)' },
                       '&.Mui-focused fieldset': { borderColor: '#6366f1' },
